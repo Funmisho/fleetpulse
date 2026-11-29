@@ -1,63 +1,69 @@
+# Engineering & Analytical Decision Log
 
-# Decision Log
+**Team Name:** FleetPulse  
+**Industry Track:** Logistics
 
-This document records significant technical, analytical and engineering decisions made during the FleetPulse project.
+> **Instructions:** Log every major data transformation and data visualization assumption, metric definition, engineering, modeling choice, and architectural trade-off here. Evaluators review this file to understand *how* your team thinks.
 
-## Decision 001: Project Repository Setup
+> **Team convention:** Every entry has an ID (`DL-NN`) so issues and PRs can reference it. Add entries through a PR, taking the next free number. Long evidence (profiling output, reconciliation tables) goes in `docs/`, linked from the entry.
 
-**Status:** Accepted
+---
 
-**Context:**
-The project requires a collaborative environment for cross-functional development.
+## 1. Data Cleaning & Schema Decisions
 
-**Decision:**
-A dedicated GitHub repository will serve as the central workspace for source code, documentation, tests and project collaboration.
+| Date | Decision / Assumption | Alternatives Considered | Rationale & Impact | Owner |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-11-26 | **DL-01** Raw tables store every column as `TEXT` (GPS `metadata` as `JSONB`), plus `_source` and `_loaded_at` audit columns. All typing happens in staging. | Casting to proper types at load time | The data is uncleaned: typing on load would either fail on bad values or silently change them. Raw stays an exact record of what arrived and can always be audited or reloaded. | @Funmisho |
+| 2026-11-28 | **DL-02** `staging.shipments` keeps one row per `waybill_id`. Profiling found 30,000 duplicate groups, each an exact copy of the same business data, so one copy is kept (2,030,000 → 2,000,000 rows). A primary key on `waybill_id` enforces the grain. | Keeping duplicates; deduplicating in raw | Duplicates would double-count shipments in every SLA and cost metric. Copies were identical, so which one is kept does not affect results. Raw is left unchanged. | @Funmisho |
+| 2026-11-28 | **DL-03** Dispatch timestamps are parsed from both source formats (`YYYY-MM-DD HH:MI:SS` and `DD/MM/YYYY HH:MI`). Numerics are cast to `NUMERIC`, text is trimmed, currency codes uppercased. | Dropping rows with the non-standard format | Dropping would lose valid shipments. Any value matching neither format fails the build loudly instead of being silently nulled. | @Funmisho |
+| 2026-11-28 | **DL-04** Shipment timestamps are kept timezone-naive and durations are computed directly, assuming one consistent time basis across events. | Converting each event to UTC using its hub's local zone | The data dictionary does not state the timezone convention, so any conversion would be a guess. Recorded as a limitation: cross-border durations may be off if timestamps are local to different zones. | @Funmisho |
+| 2026-11-28 | **DL-05** `hub_dwell_hours` is set to `NULL` when departure is before arrival. 22,303 records (21,982 waybills) had negative dwell, all exactly −25 minutes. Original timestamps are kept. | Dropping the rows; taking the absolute value | A constant −25 min suggests a systematic source error, not real dwell time. Nulling keeps the shipment in every other metric without inventing a value. | @Funmisho |
+| 2026-11-28 | **DL-06** `vehicle_id` from the shipment ledger is the canonical vehicle ID (17,994 vehicles). Both formats (`TRK_#####`, `VEH-XXXXXX`) occur natively in all sources, so IDs are matched exactly after trimming; no crosswalk is needed. Result is `staging.vehicle_map`. | Building a crosswalk between the two formats | Profiling showed the formats are distinct vehicles, not two spellings of one. 100% of IDs in maintenance, fuel and GPS match the ledger (ledger coverage 99.47–100%). Details: `docs/STAGING_NOTES.md`. | @Funmisho |
+| 2026-11-28 | **DL-07** The 12,480 GPS events without `metadata` are excluded from vehicle-level attribution but kept for waybill-level event counts. | Dropping them entirely | They still carry a `waybill_id`, so they count towards per-shipment alert totals. | @Funmisho |
+| 2026-11-29 | **DL-08** Local-currency amounts are converted to USD by dividing by the daily rate (quote units per 1 USD); USD amounts use a rate of 1. Missing days use the latest earlier rate (carry-forward), never a future one. `requested_date` and `rate_date` are both stored. | Monthly average rates; filling gaps with the nearest rate in either direction | Daily rates match transaction dates. Carry-forward only uses information available on that day, and keeping `rate_date` shows exactly which rows used a carried-forward rate. | @Funmisho |
 
-**Rationale:**
-- Centralised version control.
-- Collaborative development through branches and pull requests.
-- Transparent documentation of engineering decisions.
+---
 
-**Consequences:**
-All team contributions will be submitted through feature branches and pull requests.
-Raw datasets and sensitive credentials will not be committed.
+## 2. KPI & Metric Definitions
 
+* **Primary Business Metric: SLA compliance rate (DL-09)**
+  * `SLA compliance rate = COUNT(sla_breached = false) / COUNT(*)`, over shipments with status `Delivered_On_Time` or `Delivered_SLA_Breach` and a non-null transit time.
+  * `sla_breached = actual_transit_hours > sla_target_hours`. Equality counts as compliant.
+  * `sla_target_hours` (the contracted target per shipment) is authoritative over the 24h / 48h headline targets.
+  * `Damaged_Exception` and `In_Transit` are excluded from the denominator. Damaged shipments are reported separately (see below).
+  * *Rationale:* this is the figure that fell from 91% to 74% and triggers penalty rebates, so it needs one exact, reproducible formula used by everyone.
 
-## Decision 002: Ingesting .csv and .jsonl files
+* **Secondary Operational Metrics:**
+  * **Actual transit hours:** `(delivered_timestamp − dispatch_timestamp)` in hours.
+  * **Hub dwell hours:** `(hub_departure_timestamp − hub_arrival_timestamp)` in hours; `NULL` where negative (DL-05).
+  * **Damaged exception rate:** `COUNT(status = 'Damaged_Exception') / COUNT(all shipments with a final status)`.
+  * **Status–flag mismatch rate:** share of eligible shipments where `shipment_status` disagrees with the calculated `sla_breached`. Used as a data quality check, not a business KPI.
+  * **Cost in USD:** `amount_local / fx_rate` for the transaction date (DL-08).
+  * *Cost efficiency and fleet metrics (cost per shipment, cost per km, downtime, utilisation) to be added by their owners.*
 
-**Status:** Accepted
+---
 
-**Context:**
-All columns load as TEXT. The metadata column is JSONB.
+## 3. Modeling, AI & Architecture Trade-Offs
 
-Empty CSV cells would be kept as empty strings, and staging decides what they mean. There are none in these files.
+| Date | Decision | Alternatives Considered | Rationale & Trade-Off | Owner |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-11-26 | **DL-10** Shared store is Azure Database for PostgreSQL Flexible Server (B1ms, 32 GB, South Africa North) on the team lead's Azure account. | Supabase free (500 MB), Neon free (1 GB), MotherDuck free (3-user cap), BigQuery sandbox (no DML, 60-day table expiry) | Only option that fits ~690 MB of raw data plus two more layers, five users and a permanent showcase at no cost. Trade-off: a small server (1 vCore, 2 GB RAM), so the dashboard reads pre-aggregated `analytics` tables rather than raw data. | @Funmisho |
+| 2026-11-26 | **DL-11** Three schema layers: `raw` (as received, never hand-edited) → `staging` (typed, cleaned, reconciled) → `analytics` (modelled for analysis, ML and the dashboard). | Single schema; cleaning inside each notebook | One version of the truth: a cleaning fix in staging reaches every downstream user, and raw can always be audited. Costs extra storage and one more build step. | @Funmisho |
+| 2026-11-26 | **DL-12** Access roles: `fleet_reader` (read all layers, every teammate), `fleet_writer` (create/modify, data engineers only), `fleet_dashboard` (read `analytics` only, for the live app). Personal logins plus a `sandbox_<name>` schema each. `CONNECT` revoked from `PUBLIC`. Pipeline sessions and staging scripts run `SET ROLE fleet_writer`. | One shared login for everyone | Nobody can overwrite shared tables by accident, and the public dashboard credential cannot see raw or staging. Learned in practice: tables created as an individual and re-owned later miss the automatic read grant, so scripts must set the role explicitly. | @Funmisho |
+| 2026-11-26 | **DL-13** Raw loads use Postgres `COPY` into `raw.<table>__loading`, swapped in atomically once complete (`src/load_utils.py`). Naming: `raw.<source name>` with the redundant `raw_` prefix dropped. | pandas `to_sql`; loading directly into the final table | `COPY` loaded the 2.03M-row ledger in minutes. A failed load never leaves a half-filled table. | @Funmisho |
+| 2026-11-26 | **DL-14** Firewall allows all IPs, with SSL required and individual strong passwords. | IP allow-list per teammate | Teammates' IPs change and the hosted dashboard has no fixed IP. Wider exposure, accepted for a time-boxed project and mitigated by SSL, least-privilege roles and a read-only dashboard login. | @Funmisho |
+| 2026-11-29 | **DL-15** External FX source is Frankfurter historical rates, USD base, covering EGP, GHS, KES, NGN and ZAR, stored in `raw.fx_rates`. | — | No API key needed, covers every currency in the data, and its terms permit storing the rates in our database. These are reference rates, not executable market rates. Source details: `docs/EXTERNAL_DATA.md`. | @Funmisho |
 
-Missing GPS metadata is stored as NULL. The key is absent in those events, not set to null.
+---
 
-Each script checks the header (CSVs), field counts per row and unexpected GPS keys, and it stops the load rather than loading wrongly.
+## 4. Known Limitations & Next Steps
 
-Each load compares its row count to the file, and the script exits with an error on a mismatch.
-
-_source holds the plain file name, such as fuel_card_dispense_logs.csv
-
-## Decision 003: creating staging.maintenance 
-
-**Status:** Accepted
-
-The sql script:
-
-**Context:**
-
-Drops and rebuilds staging.maintenance inside one transaction, so it's safe to re-run.
-
-Casts the timestamp to timestamp and adds an incident_date column. 
-Downtime becomes numeric(6,1) and cost becomes numeric(10,2), and the checks confirm the totals are unchanged by the casting.
-
-Keeps vehicle_id exactly as recorded and adds vehicle_id_format (VEH or TRK) for easy mapping.
-
-Adds flag_zero_downtime for the 2 rows with 0.0 hours, as a flag, not a deletion.
-
-Carries _source and _loaded_at through, and adds a primary key, two indexes and a table comment.
-
-Ends with a PASS/FAIL results grid: row count = raw, unique IDs, no nulls, 
-totals unchanged, five categories, and no vehicle IDs missing from the ledger.
+* **GPS events have no timestamp.** They can be counted and typed per waybill but not placed in time, which limits GPS-based delay analysis.
+* **~5% of GPS events (12,480) have no metadata**, so they cannot be linked to a vehicle directly (DL-07).
+* **Timezone convention is undocumented** (DL-04). Cross-border transit times may be skewed if timestamps are local to different hubs.
+* **Negative hub dwell anomaly** (constant −25 min on 22,303 records) needs investigation at the source system (DL-05).
+* **SLA boundary and rounding convention** of the source system is unconfirmed (e.g. whether 48.0h counts as on time).
+* **Contractual treatment of damaged shipments** in SLA reporting is unconfirmed; excluded provisionally (DL-09).
+* **FX rates are reference rates** with carry-forward on missing days; the provider may revise historical values, and our database keeps the snapshot retrieved (DL-08, DL-15).
+* **Open firewall** (DL-14) is acceptable only for a time-boxed project; production use would need private networking or an IP allow-list.
+* **Small database server** (DL-10): heavy queries must run against pre-aggregated `analytics` tables.
