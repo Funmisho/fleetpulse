@@ -1,0 +1,151 @@
+{
+  "name": "FleetPulse",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 19
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -320,
+        -80
+      ],
+      "id": "db2f2bea-ebde-4a30-9e4c-5d9527353b9f",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nSELECT\n    corridor_type,\n    COUNT(*) AS eligible_shipments,\n    COUNT(*) FILTER (WHERE sla_breached) AS breached_shipments,\n    ROUND(100.0 * COUNT(*) FILTER (WHERE sla_breached)\n          / NULLIF(COUNT(*), 0), 2) AS breach_rate_pct\nFROM staging.shipments\nWHERE shipment_status IN ('Delivered_On_Time', 'Delivered_SLA_Breach')\n  AND actual_transit_hours IS NOT NULL\n  AND corridor_type IS NOT NULL\nGROUP BY corridor_type\nORDER BY breach_rate_pct DESC;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        -112,
+        -112
+      ],
+      "id": "249b66f1-67b4-4a37-9615-7fbeac90f8b5",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "4C44JPUqcEb2JJBe",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "03aae65b-5aa5-4a4f-ae19-ac00af7453e5",
+              "leftValue": "={{ Number($json.breach_rate_pct) }}",
+              "rightValue": 40,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        64,
+        -112
+      ],
+      "id": "9f251bac-a79f-4fe9-b39d-6e889c719308",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@fleetpulse.com",
+        "toEmail": "alerts@fleetpulse.com",
+        "subject": "Fleetpulse - High Shipment Breach Alert",
+        "html": "=<h2>FleetPulse Shipment Alert</h2>\n\n<p>A corridor's SLA breach rate has exceeded the configured 40% threshold based on eligible completed shipments.</p>\n\n<p><b>Corridor:</b> {{ $json.corridor_type }}</p>\n<p><b>Eligible Shipments:</b> {{ $json.eligible_shipments }}</p>\n<p><b>Breached Shipments:</b> {{ $json.breached_shipments }}</p>\n<p><b>Breach Rate:</b> {{ $json.breach_rate_pct }}%</p>\n\n<p>Please investigate this corridor.</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        288,
+        -224
+      ],
+      "id": "d3b5c4b0-7e1e-4e99-8433-b478862969af",
+      "name": "Send an Email",
+      "webhookId": "a703f28c-ddd5-4279-8894-d98c1743539c",
+      "credentials": {
+        "smtp": {
+          "id": "jkM4Z3IePrOjmk9O",
+          "name": "SMTP account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send an Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "02c912a4-5857-43fe-aecb-76c67f99dd40",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c7b2e9d7b12421a256435977083a5979f33423be019d5e2dfdff64e922ac6d9d"
+  },
+  "nodeGroups": [],
+  "id": "9CjzUOWCDVpwhrha",
+  "tags": []
+}
