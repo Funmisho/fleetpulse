@@ -1,28 +1,4 @@
--- =====================================================================
 -- staging.customs_clearances
--- Source : raw.border_customs_clearance  (all TEXT, loaded as-is)
--- Grain  : one row per customs clearance (clearance_id); one clearance
---          per cross-border waybill (waybill_id is also unique)
---
--- What this script does
---   * casts hold_hours from text to numeric
---   * renames shipment_ref -> waybill_id so joins use the same column
---     name as staging.shipments
---   * carries _source and _loaded_at through for lineage
---
--- The source is already clean (no nulls, duplicates or odd values), so
--- no rows are removed or flagged. Hold hours range from 0.1 to 128.3.
---
--- Safe to re-run: dropped and rebuilt inside one transaction.
--- Run the whole script; the last result grid shows the validation checks.
--- =====================================================================
-
-SET ROLE fleet_writer;
-
-BEGIN;
-
-DROP TABLE IF EXISTS staging.customs_clearances;
-
 CREATE TABLE staging.customs_clearances AS
 SELECT
     NULLIF(btrim(clearance_id), '')             AS clearance_id,
