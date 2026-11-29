@@ -1,4 +1,10 @@
 -- staging.partner_invoices
+
+
+BEGIN;
+
+DROP TABLE IF EXISTS staging.partner_invoices;
+
 CREATE TABLE staging.partner_invoices AS
 WITH typed AS (
     SELECT
@@ -26,6 +32,9 @@ SELECT
     _loaded_at
 FROM typed;
 
+-- Hand the table to the team role so any teammate in fleet_writer can rebuild it
+ALTER TABLE staging.partner_invoices OWNER TO fleet_writer;
+
 ALTER TABLE staging.partner_invoices ADD PRIMARY KEY (invoice_ref);
 ALTER TABLE staging.partner_invoices ADD CONSTRAINT partner_invoices_waybill_key UNIQUE (waybill_id);
 CREATE INDEX idx_staging_invoices_partner ON staging.partner_invoices (partner_name);
@@ -36,9 +45,6 @@ COMMENT ON TABLE staging.partner_invoices IS
 COMMIT;
 
 ANALYZE staging.partner_invoices;
-
--- Back to your own login for the read-only checks below
-RESET ROLE;
 
 -- ---------------------------------------------------------------------
 -- Validation checks: every row should say PASS

@@ -1,6 +1,4 @@
 -- staging.maintenance
-SET ROLE fleet_writer;
-
 BEGIN;
 
 DROP TABLE IF EXISTS staging.maintenance;
@@ -24,6 +22,9 @@ SELECT
     _loaded_at
 FROM raw.fleet_maintenance_audit;
 
+-- Hand the table to the team role so any teammate in fleet_writer can rebuild it
+ALTER TABLE staging.maintenance OWNER TO fleet_writer;
+
 ALTER TABLE staging.maintenance ADD PRIMARY KEY (maintenance_id);
 CREATE INDEX idx_staging_maintenance_vehicle  ON staging.maintenance (vehicle_id);
 CREATE INDEX idx_staging_maintenance_incident ON staging.maintenance (incident_date);
@@ -34,9 +35,6 @@ COMMENT ON TABLE staging.maintenance IS
 COMMIT;
 
 ANALYZE staging.maintenance;
-
--- Back to your own login for the read-only checks below
-RESET ROLE;
 
 -- ---------------------------------------------------------------------
 -- Validation checks: every row should say PASS
