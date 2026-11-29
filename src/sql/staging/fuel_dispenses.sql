@@ -1,31 +1,4 @@
--- =====================================================================
 -- staging.fuel_dispenses
--- Source : raw.fuel_card_dispense_logs  (all TEXT, loaded as-is)
--- Grain  : one row per fuel card transaction (tx_ref)
---
--- What this script does
---   * casts text to proper types (timestamp, numeric)
---   * renames truck_reg -> vehicle_id and currency_code -> currency so
---     joins use the same column names as staging.shipments
---   * derives swipe_date and fuel_cost_local (liters x unit price)
---   * keeps station_hub exactly as recorded: the 7 hubs match the
---     waybill ledger's 7 hubs ("Lagos" and "Lagos Mainland" are
---     different hubs, not spelling variants)
---   * carries _source and _loaded_at through for lineage
---
--- USD conversion is NOT done here. It is blocked on the FX rates
--- (issue #16) and will add unit_price_usd / fuel_cost_usd later.
---
--- Safe to re-run: dropped and rebuilt inside one transaction.
--- Run the whole script; the last result grid shows the validation checks.
--- =====================================================================
-
-SET ROLE fleet_writer;
-
-BEGIN;
-
-DROP TABLE IF EXISTS staging.fuel_dispenses;
-
 CREATE TABLE staging.fuel_dispenses AS
 WITH typed AS (
     SELECT
