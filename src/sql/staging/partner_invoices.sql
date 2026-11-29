@@ -1,37 +1,4 @@
--- =====================================================================
 -- staging.partner_invoices
--- Source : raw.third_party_partner_invoices  (all TEXT, loaded as-is)
--- Grain  : one row per partner invoice (invoice_ref); one invoice per
---          third-party waybill (waybill_id is also unique)
---
--- What this script does
---   * casts text to proper types (numeric)
---   * renames waybill_ref -> waybill_id and curr -> currency so joins
---     use the same column names as staging.shipments
---   * renames detention_surcharge -> detention_surcharge_local to make
---     the currency explicit
---   * flags invoices whose detention surcharge is larger than the billed
---     freight amount (flag_detention_exceeds_billed) instead of removing
---     them
---   * carries _source and _loaded_at through for lineage
---
--- Note: billed_amount_local equals the ledger's freight_cost exactly
--- wherever the ledger is in the same currency, so the detention surcharge
--- appears to be charged on top of the billed freight amount.
---
--- USD conversion is NOT done here. It is blocked on the FX rates
--- (issue #16) and will add billed_amount_usd / detention_surcharge_usd later.
---
--- Safe to re-run: dropped and rebuilt inside one transaction.
--- Run the whole script; the last result grid shows the validation checks.
--- =====================================================================
-
-SET ROLE fleet_writer;
-
-BEGIN;
-
-DROP TABLE IF EXISTS staging.partner_invoices;
-
 CREATE TABLE staging.partner_invoices AS
 WITH typed AS (
     SELECT
