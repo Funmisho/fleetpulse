@@ -1,3 +1,4 @@
+SET ROLE fleet_writer;
 
 CREATE SCHEMA IF NOT EXISTS staging;
 
@@ -56,5 +57,4 @@ LEFT JOIN gps_ids g
 ALTER TABLE staging.vehicle_map
     ADD PRIMARY KEY (canonical_vehicle_id);
 
-ALTER TABLE staging.vehicle_map
-    OWNER TO fleet_writer;
+
