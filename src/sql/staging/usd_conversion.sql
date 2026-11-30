@@ -1,5 +1,7 @@
 -- USD conversion for staging.fuel_dispenses and staging.partner_invoices
 
+SET ROLE fleet_writer;
+
 BEGIN;
 
 -- ---------------------------------------------------------------------
