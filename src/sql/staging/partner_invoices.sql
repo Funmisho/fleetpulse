@@ -1,5 +1,6 @@
 -- staging.partner_invoices
 
+SET ROLE fleet_writer;
 
 BEGIN;
 
