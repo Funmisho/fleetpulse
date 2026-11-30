@@ -1,4 +1,11 @@
 -- staging.customs_clearances
+
+SET ROLE fleet_writer;
+
+BEGIN;
+
+DROP TABLE IF EXISTS staging.customs_clearances;
+
 CREATE TABLE staging.customs_clearances AS
 SELECT
     NULLIF(btrim(clearance_id), '')             AS clearance_id,
@@ -10,6 +17,9 @@ SELECT
     _loaded_at
 FROM raw.border_customs_clearance;
 
+-- Hand the table to the team role so any teammate in fleet_writer can rebuild it
+ALTER TABLE staging.customs_clearances OWNER TO fleet_writer;
+
 ALTER TABLE staging.customs_clearances ADD PRIMARY KEY (clearance_id);
 ALTER TABLE staging.customs_clearances ADD CONSTRAINT customs_clearances_waybill_key UNIQUE (waybill_id);
 CREATE INDEX idx_staging_customs_border ON staging.customs_clearances (border_post);
@@ -20,9 +30,6 @@ COMMENT ON TABLE staging.customs_clearances IS
 COMMIT;
 
 ANALYZE staging.customs_clearances;
-
--- Back to your own login for the read-only checks below
-RESET ROLE;
 
 -- ---------------------------------------------------------------------
 -- Validation checks: every row should say PASS

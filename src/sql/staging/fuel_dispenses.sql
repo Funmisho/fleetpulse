@@ -1,4 +1,11 @@
 -- staging.fuel_dispenses
+
+SET ROLE fleet_writer;
+
+BEGIN;
+
+DROP TABLE IF EXISTS staging.fuel_dispenses;
+
 CREATE TABLE staging.fuel_dispenses AS
 WITH typed AS (
     SELECT
@@ -27,6 +34,9 @@ SELECT
     _loaded_at
 FROM typed;
 
+-- Hand the table to the team role so any teammate in fleet_writer can rebuild it
+ALTER TABLE staging.fuel_dispenses OWNER TO fleet_writer;
+
 ALTER TABLE staging.fuel_dispenses ADD PRIMARY KEY (tx_ref);
 CREATE INDEX idx_staging_fuel_vehicle ON staging.fuel_dispenses (vehicle_id);
 CREATE INDEX idx_staging_fuel_date    ON staging.fuel_dispenses (swipe_date);
@@ -37,9 +47,6 @@ COMMENT ON TABLE staging.fuel_dispenses IS
 COMMIT;
 
 ANALYZE staging.fuel_dispenses;
-
--- Back to your own login for the read-only checks below
-RESET ROLE;
 
 -- ---------------------------------------------------------------------
 -- Validation checks: every row should say PASS

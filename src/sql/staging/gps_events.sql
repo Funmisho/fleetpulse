@@ -1,5 +1,12 @@
 -- staging.gps_events and staging.gps_waybill_summary
 
+SET ROLE fleet_writer;
+
+BEGIN;
+
+DROP TABLE IF EXISTS staging.gps_waybill_summary;
+DROP TABLE IF EXISTS staging.gps_events;
+
 CREATE TABLE staging.gps_events AS
 SELECT
     NULLIF(btrim(event_id), '')                         AS event_id,
@@ -19,6 +26,9 @@ SELECT
     _source,
     _loaded_at
 FROM raw.gps_telemetry_events;
+
+-- Hand the table to the team role so any teammate in fleet_writer can rebuild it
+ALTER TABLE staging.gps_events OWNER TO fleet_writer;
 
 ALTER TABLE staging.gps_events ADD PRIMARY KEY (event_id);
 CREATE INDEX idx_staging_gps_waybill ON staging.gps_events (waybill_id);
@@ -46,6 +56,9 @@ SELECT
 FROM staging.gps_events
 GROUP BY waybill_id;
 
+-- Hand the table to the team role so any teammate in fleet_writer can rebuild it
+ALTER TABLE staging.gps_waybill_summary OWNER TO fleet_writer;
+
 ALTER TABLE staging.gps_waybill_summary ADD PRIMARY KEY (waybill_id);
 
 COMMENT ON TABLE staging.gps_waybill_summary IS
@@ -55,9 +68,6 @@ COMMIT;
 
 ANALYZE staging.gps_events;
 ANALYZE staging.gps_waybill_summary;
-
--- Back to your own login for the read-only checks below
-RESET ROLE;
 
 -- ---------------------------------------------------------------------
 -- Validation checks: every row should say PASS
