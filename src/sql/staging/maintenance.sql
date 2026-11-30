@@ -1,4 +1,7 @@
 -- staging.maintenance
+
+SET ROLE fleet_writer;
+
 BEGIN;
 
 DROP TABLE IF EXISTS staging.maintenance;
