@@ -1,5 +1,7 @@
 -- staging.fuel_dispenses
 
+SET ROLE fleet_writer;
+
 BEGIN;
 
 DROP TABLE IF EXISTS staging.fuel_dispenses;
