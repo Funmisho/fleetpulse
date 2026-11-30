@@ -1,4 +1,4 @@
-SET ROLE fleet_writer
+SET ROLE fleet_writer;
 
 
 -- 1. Create the staging schema if it does not exist
