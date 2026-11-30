@@ -1,5 +1,6 @@
 -- staging.gps_events and staging.gps_waybill_summary
 
+SET ROLE fleet_writer;
 
 BEGIN;
 
