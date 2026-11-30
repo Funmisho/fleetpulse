@@ -1,5 +1,7 @@
 -- staging.customs_clearances
 
+SET ROLE fleet_writer;
+
 BEGIN;
 
 DROP TABLE IF EXISTS staging.customs_clearances;
