@@ -62,27 +62,3 @@ Carries _source and _loaded_at through, and adds a primary key, two indexes and 
 Ends with a PASS/FAIL results grid: row count = raw, unique IDs, no nulls, 
 totals unchanged, five categories, and no vehicle IDs missing from the ledger.
 
-### DECISION 004: Automated SLA Breach Monitoring and Alerting
-
-**Section:** Modeling, AI & Architecture Trade-Offs
-
-**Owner:** @benfyne
-
-**Context:**
-FleetPulse requires a way to monitor shipment performance and notify the operations team when SLA breaches become significant. Manual database checks would delay the identification of underperforming corridors.
-
-**Decision:**
-Use n8n to automate shipment breach monitoring by connecting directly to the FleetPulse PostgreSQL database. The workflow queries `staging.shipments`, calculates SLA breach rates by `corridor_type`, and evaluates the results against a configurable threshold. Email notifications are sent when a corridor exceeds the threshold.
-
-**Implementation details:**
-- PostgreSQL is used as the data source.
-- SLA breach rate is calculated using breached shipments divided by total shipments per corridor.
-- A 40% threshold is used for proof-of-concept testing.
-- The workflow is scheduled to run daily at 7:00 pm.
-- Email is used as the notification channel.
-
-**Consequences and limitations:**
-- Reduces the need for manual database monitoring.
-- Provides timely visibility into corridors with elevated breach rates.
-- The 40% threshold is provisional and requires operational validation.
-- The workflow on n8n currently runs on a local Windows laptop, so scheduled execution depends on the laptop and n8n remaining active.
