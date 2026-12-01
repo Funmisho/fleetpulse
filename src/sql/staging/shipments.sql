@@ -36,7 +36,11 @@ WITH parsed AS (
         BTRIM(shipment_status) AS shipment_status,
         BTRIM(corridor_code) AS corridor_code,
         BTRIM(corridor_type) AS corridor_type,
-        BTRIM(origin_hub) AS origin_hub,
+        CASE
+            WHEN LOWER(BTRIM(origin_hub)) = 'nairobi cbd'
+                THEN 'Nairobi CBD'
+            ELSE INITCAP(BTRIM(origin_hub))
+        END AS origin_hub,
         BTRIM(destination_hub) AS destination_hub,
         BTRIM(distance_km)::numeric AS distance_km,
         BTRIM(sla_target_hours)::numeric AS sla_target_hours,
@@ -89,7 +93,6 @@ metrics AS (
         EXTRACT(
             EPOCH FROM (delivered_timestamp - dispatch_timestamp)
         ) / 3600 AS actual_transit_hours,
-
         CASE
             WHEN hub_departure_timestamp >= hub_arrival_timestamp
             THEN EXTRACT(
