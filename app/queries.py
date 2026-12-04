@@ -228,3 +228,27 @@ def get_hub_dwell_by_corridor():
 
     with engine.connect() as conn:
         return pd.read_sql(query, conn)
+
+    
+@st.cache_data(ttl=300)
+def get_sla_risk_scores():
+    """Retrieve historical SLA risk scores by corridor and fleet ownership."""
+    query = text("""
+        SELECT
+            score_date,
+            corridor_code,
+            fleet_ownership,
+            historical_shipments,
+            historical_breaches,
+            risk_score,
+            window_days,
+            model_name
+        FROM analytics.sla_risk_scores
+        ORDER BY risk_score DESC
+    """)
+
+    engine = get_dashboard_engine()
+
+    with engine.connect() as conn:
+        return pd.read_sql(query, conn)
+
