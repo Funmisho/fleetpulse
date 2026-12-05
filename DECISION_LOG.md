@@ -142,9 +142,9 @@
 * **Historical risk snapshot:** The published risk scores represent November 19, 2026, with no recorded dispatches after November 15. An automated refresh process has not yet been implemented (DL-35).
 * **Operational risk thresholds:** Actionable risk categories and intervention thresholds require definition and validation with dispatch leadership.
 
-* **@benfyne**
-* **The 40% alert threshold used in the corridor-level and fleet ownership workflows is a proof-of-concept setting and has not been validated as an operational intervention threshold.
-* **Both automated alerts depend on scheduled n8n execution, PostgreSQL connectivity and configured SMTP credentials. Continuous monitoring requires the n8n execution environment to remain available.
-* **The seven-day fleet ownership alert uses analytics.sla_daily. Its reporting results depend on the accuracy and refresh schedule of the underlying analytics table.
+ **@benfyne**
+* The 40% alert threshold used in the corridor-level and fleet ownership workflows is a proof-of-concept setting and has not been validated as an operational intervention threshold.
+* Both automated alerts depend on scheduled n8n execution, PostgreSQL connectivity and configured SMTP credentials. Continuous monitoring requires the n8n execution environment to remain available.
+* The seven-day fleet ownership alert uses analytics.sla_daily. Its reporting results depend on the accuracy and refresh schedule of the underlying analytics table.
 
 
