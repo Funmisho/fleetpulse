@@ -244,6 +244,7 @@ def get_sla_risk_scores():
             window_days,
             model_name
         FROM analytics.sla_risk_scores
+        WHERE score_date = (SELECT MAX(score_date) FROM analytics.sla_risk_scores)
         ORDER BY risk_score DESC
     """)
 
