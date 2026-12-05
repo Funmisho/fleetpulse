@@ -33,6 +33,9 @@ We frame it as three connected problems: **service performance** (where and when
 - **Distance, vehicle class and individual carriers show weak links to breaches** compared with fleet ownership.
 - **Customs hold time shows no measurable link to breaches**: breach rates are flat (~42%) across all hold-duration bands.
 - **Damaged shipments** make up 2.51% of shipments and are reported separately from SLA performance.
+- - **Third-party freight prices rose 26% after April 2026, while company-owned costs stayed flat.** Average freight per third-party shipment went from **$174.62 to $219.46**, with the same rise in every corridor type and all six carriers, and in the same month third-party SLA compliance collapsed. ([cost findings](docs/cost/cost_findings.md))
+- **Detention surcharges follow lateness:** they are charged on every breached third-party shipment (about $55 each) and never on an on-time one, so they rose 5.3 times as the third-party breach rate went from 14% to 76%. All-in cost per third-party shipment rose **43.6%**, an estimated **$54M** extra between June and November 2026.
+- **The case study's 19% cost rise shows up as +14.4% (freight) to +24.6% (with detention) across the network, but not in fuel or maintenance.** Fuel price ($1.11 per litre), repair cost per event ($304) and downtime are flat, so the increase sits in third-party pricing and detention.
 - **All findings are exploratory** and show association, not cause.
 
 ---
