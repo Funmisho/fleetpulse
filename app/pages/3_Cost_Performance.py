@@ -27,8 +27,9 @@ st.write(
 )
 
 st.caption(
-    "All amounts are in USD. Before: Nov 2025-Apr 2026. "
-    "May: transition month. After: Jun-Nov 2026."
+    "All amounts are in USD. Before: Nov 2025–Apr 2026. "
+    "May: transition month. After: Jun–Nov 2026. "
+    "Cost cards use partner invoices, which cover about 16% of third-party shipments."
 )
 
 cost_df = get_third_party_cost_breakdown()
@@ -37,13 +38,15 @@ if cost_df.empty:
     st.warning("No cost data is currently available.")
     st.stop()
 
-before = cost_df.loc[
-    cost_df["period"] == "Before (Nov 2025-Apr 2026)"
-].iloc[0]
+before_rows = cost_df.loc[cost_df["period"] == "Before (Nov 2025-Apr 2026)"]
+after_rows = cost_df.loc[cost_df["period"] == "After (Jun-Nov 2026)"]
 
-after = cost_df.loc[
-    cost_df["period"] == "After (Jun-Nov 2026)"
-].iloc[0]
+if before_rows.empty or after_rows.empty:
+    st.warning("Cost comparison periods are missing from the data.")
+    st.stop()
+
+before = before_rows.iloc[0]
+after = after_rows.iloc[0]
 
 
 def percentage_change(before_value, after_value):
@@ -96,9 +99,13 @@ with col3:
 
 st.divider()
 
-st.subheader("Monthly freight cost per shipment")
+st.subheader("Monthly freight cost per shipment (all shipments)")
 
 freight_df = get_freight_cost_monthly()
+
+freight_df["fleet_ownership"] = freight_df["fleet_ownership"].map(
+    {"Company_Owned": "Company-owned", "Third_Party_Partner": "Third-party"}
+)
 
 freight_chart = (
     alt.Chart(freight_df)
@@ -117,7 +124,7 @@ freight_chart = (
             "fleet_ownership:N",
             title="Fleet ownership",
             scale=alt.Scale(
-                domain=["Company_Owned", "Third_Party_Partner"],
+                domain=["Company-owned", "Third-party"],
                 range=["#2563EB", "#EA580C"]
             )
         ),
@@ -187,32 +194,23 @@ st.caption(
 
 st.subheader("Third-party SLA breach rate")
 
-breach_chart = (
-    alt.Chart(breach_df)
-    .mark_line(point=True, color="#EA580C")
-    .encode(
-        x=alt.X("month:T", title="Dispatch month"),
-        y=alt.Y(
-            "pct_breached:Q",
-            title="Eligible shipments breached (%)",
-            scale=alt.Scale(domain=[0, 100])
-        ),
-        tooltip=[
-            alt.Tooltip("month:T", title="Month", format="%b %Y"),
-            alt.Tooltip(
-                "pct_breached:Q",
-                title="Breach rate",
-                format=".1f"
-            ),
-            alt.Tooltip(
-                "eligible_shipments:Q",
-                title="Eligible shipments",
-                format=","
-            )
-        ]
-    )
-    .properties(height=300)
+breach_base = alt.Chart(breach_df).transform_calculate(
+    label="format(datum.pct_breached, '.0f') + '%'"
+).encode(
+    x=alt.X("month:T", title="Dispatch month", axis=alt.Axis(format="%b %y")),
+    y=alt.Y("pct_breached:Q", title="Eligible shipments breached (%)",
+            scale=alt.Scale(domain=[0, 100])),
+    tooltip=[
+        alt.Tooltip("month:T", title="Month", format="%b %Y"),
+        alt.Tooltip("pct_breached:Q", title="Breach rate (%)", format=".1f"),
+        alt.Tooltip("eligible_shipments:Q", title="Eligible shipments", format=","),
+    ],
 )
+
+breach_chart = (
+    breach_base.mark_line(point=True, color="#EA580C")
+    + breach_base.mark_text(dy=-10, fontSize=10).encode(text="label:N")
+).properties(height=300)
 
 st.altair_chart(breach_chart, use_container_width=True)
 
@@ -244,37 +242,28 @@ period_df["cost_component"] = period_df["cost_component"].map({
     "detention_usd": "Detention"
 })
 
-period_chart = (
-    alt.Chart(period_df)
-    .mark_bar()
-    .encode(
-        x=alt.X(
-            "period:N",
-            title="Period",
-            sort=period_order,
-            axis=alt.Axis(labelAngle=0)
-        ),
-        y=alt.Y(
-            "cost_usd:Q",
-            title="Average cost per invoiced shipment (USD)"
-        ),
-        color=alt.Color(
-            "cost_component:N",
-            title="Cost component",
-            scale=alt.Scale(
-                domain=["Freight", "Detention"],
-                range=["#2563EB", "#EA580C"]
-            )
-        ),
-        xOffset="cost_component:N",
-        tooltip=[
-            alt.Tooltip("period:N", title="Period"),
-            alt.Tooltip("cost_component:N", title="Cost component"),
-            alt.Tooltip("cost_usd:Q", title="Cost (USD)", format="$.2f")
-        ]
-    )
-    .properties(height=350)
+period_base = alt.Chart(period_df).encode(
+    x=alt.X("period:N", title="Period", sort=period_order, axis=alt.Axis(labelAngle=0)),
+    y=alt.Y("cost_usd:Q", title="Average cost per invoiced shipment (USD)"),
+    color=alt.Color(
+        "cost_component:N",
+        title="Cost component",
+        scale=alt.Scale(domain=["Freight", "Detention"], range=["#475569", "#7C3AED"]),
+    ),
+    xOffset="cost_component:N",
+    tooltip=[
+        alt.Tooltip("period:N", title="Period"),
+        alt.Tooltip("cost_component:N", title="Cost component"),
+        alt.Tooltip("cost_usd:Q", title="Cost (USD)", format="$.2f"),
+    ],
 )
+
+period_chart = (
+    period_base.mark_bar()
+    + period_base.mark_text(dy=-6, fontSize=10).encode(
+        text=alt.Text("cost_usd:Q", format="$,.0f")
+    )
+).properties(height=350)
 
 st.altair_chart(period_chart, use_container_width=True)
 
@@ -316,48 +305,38 @@ st.subheader("Third-party freight cost by corridor type")
 
 corridor_cost_df = get_freight_cost_by_corridor_type()
 
+corridor_cost_df["corridor_type"] = corridor_cost_df["corridor_type"].str.replace("_", " ")
+
 corridor_order = [
-    "Cross_Border_Freight",
-    "Inter_City_Linehaul",
-    "Intra_City_LastMile"
+    "Cross Border Freight",
+    "Inter City Linehaul",
+    "Intra City LastMile"
 ]
 
-corridor_chart = (
-    alt.Chart(corridor_cost_df)
-    .mark_bar()
-    .encode(
-        x=alt.X(
-            "corridor_type:N",
-            title="Corridor type",
-            sort=corridor_order,
-            axis=alt.Axis(labelAngle=-15)
-        ),
-        y=alt.Y(
-            "freight_usd_per_shipment:Q",
-            title="Freight per shipment (USD)"
-        ),
-        xOffset="period:N",
-        color=alt.Color(
-            "period:N",
-            title="Period",
-            scale=alt.Scale(
-                domain=["Before", "After"],
-                range=["#2563EB", "#EA580C"]
-            )
-        ),
-        tooltip=[
-            alt.Tooltip("corridor_type:N", title="Corridor"),
-            alt.Tooltip("period:N", title="Period"),
-            alt.Tooltip("shipments:Q", title="Shipments", format=","),
-            alt.Tooltip(
-                "freight_usd_per_shipment:Q",
-                title="Freight per shipment",
-                format="$.2f"
-            )
-        ]
-    )
-    .properties(height=350)
+corridor_base = alt.Chart(corridor_cost_df).encode(
+    x=alt.X("corridor_type:N", title="Corridor type", sort=corridor_order,
+            axis=alt.Axis(labelAngle=0)),
+    y=alt.Y("freight_usd_per_shipment:Q", title="Freight per shipment (USD)"),
+    xOffset="period:N",
+    color=alt.Color(
+        "period:N",
+        title="Period",
+        scale=alt.Scale(domain=["Before", "After"], range=["#9CA3AF", "#DC2626"]),
+    ),
+    tooltip=[
+        alt.Tooltip("corridor_type:N", title="Corridor"),
+        alt.Tooltip("period:N", title="Period"),
+        alt.Tooltip("shipments:Q", title="Shipments", format=","),
+        alt.Tooltip("freight_usd_per_shipment:Q", title="Freight per shipment", format="$.2f"),
+    ],
 )
+
+corridor_chart = (
+    corridor_base.mark_bar()
+    + corridor_base.mark_text(dy=-6, fontSize=10).encode(
+        text=alt.Text("freight_usd_per_shipment:Q", format="$,.0f")
+    )
+).properties(height=350)
 
 st.altair_chart(corridor_chart, use_container_width=True)
 
@@ -373,42 +352,26 @@ st.subheader("Detention charges by shipment outcome")
 
 outcome_df = get_detention_by_outcome()
 
-outcome_chart = (
-    alt.Chart(outcome_df)
-    .mark_bar()
-    .encode(
-        x=alt.X(
-            "shipment_status:N",
-            title="Shipment outcome",
-            sort="-y",
-            axis=alt.Axis(labelAngle=-15)
-        ),
-        y=alt.Y(
-            "pct_with_detention:Q",
-            title="Invoices with detention (%)",
-            scale=alt.Scale(domain=[0, 100])
-        ),
-        color=alt.Color(
-            "shipment_status:N",
-            legend=None
-        ),
-        tooltip=[
-            alt.Tooltip("shipment_status:N", title="Shipment outcome"),
-            alt.Tooltip("invoices:Q", title="Invoices", format=","),
-            alt.Tooltip(
-                "pct_with_detention:Q",
-                title="Invoices with detention",
-                format=".1f"
-            ),
-            alt.Tooltip(
-                "detention_usd_when_charged:Q",
-                title="Average detention when charged",
-                format="$.2f"
-            )
-        ]
-    )
-    .properties(height=350)
+outcome_base = alt.Chart(outcome_df).transform_calculate(
+    label="format(datum.pct_with_detention, '.0f') + '%'"
+).encode(
+    x=alt.X("shipment_status:N", title="Shipment outcome", sort="-y",
+            axis=alt.Axis(labelAngle=0)),
+    y=alt.Y("pct_with_detention:Q", title="Invoices with detention (%)",
+            scale=alt.Scale(domain=[0, 100])),
+    tooltip=[
+        alt.Tooltip("shipment_status:N", title="Shipment outcome"),
+        alt.Tooltip("invoices:Q", title="Invoices", format=","),
+        alt.Tooltip("pct_with_detention:Q", title="Invoices with detention (%)", format=".1f"),
+        alt.Tooltip("detention_usd_when_charged:Q", title="Average detention when charged",
+                    format="$.2f"),
+    ],
 )
+
+outcome_chart = (
+    outcome_base.mark_bar(color="#7C3AED")
+    + outcome_base.mark_text(dy=-6, fontSize=10).encode(text="label:N")
+).properties(height=350)
 
 st.altair_chart(outcome_chart, use_container_width=True)
 
