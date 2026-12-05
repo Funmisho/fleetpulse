@@ -27,6 +27,55 @@ def get_sla_monthly():
 
 
 @st.cache_data(ttl=300)
+def get_sla_corridor_comparison():
+    """Compare third-party breach rates before and after May 2026."""
+    query = text("""
+        SELECT
+            corridor_code,
+            CASE
+                WHEN month < DATE '2026-05-01' THEN 'Before'
+                ELSE 'After'
+            END AS period,
+            SUM(eligible) AS eligible,
+            SUM(breached) AS breached,
+            100.0 * SUM(breached)
+                / NULLIF(SUM(eligible), 0) AS breach_rate_pct
+        FROM analytics.sla_monthly
+        WHERE fleet_ownership = 'Third_Party_Partner'
+          AND (
+              month < DATE '2026-05-01'
+              OR month >= DATE '2026-06-01'
+          )
+        GROUP BY corridor_code, period
+        ORDER BY corridor_code, period
+    """)
+
+    engine = get_dashboard_engine()
+
+    with engine.connect() as conn:
+        return pd.read_sql(query, conn)
+
+@st.cache_data(ttl=300)
+def get_sla_corridor_breaches_after():
+    """Retrieve third-party SLA breach counts by corridor from June 2026."""
+    query = text("""
+        SELECT
+            corridor_code,
+            SUM(eligible) AS eligible,
+            SUM(breached) AS breached
+        FROM analytics.sla_monthly
+        WHERE fleet_ownership = 'Third_Party_Partner'
+          AND month >= DATE '2026-06-01'
+        GROUP BY corridor_code
+        ORDER BY breached DESC
+    """)
+
+    engine = get_dashboard_engine()
+
+    with engine.connect() as conn:
+        return pd.read_sql(query, conn)
+
+@st.cache_data(ttl=300)
 def get_hub_legs_monthly():
     """Retrieve shipment-weighted monthly averages for all three legs."""
     query = text("""
