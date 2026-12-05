@@ -1,0 +1,154 @@
+{
+  "name": "FleetPulse 7-Day Ownership SLA Alert.",
+  "nodes": [
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT o.fleet_ownership,\n       COALESCE(SUM(d.eligible), 0) AS eligible_shipments,\n       COALESCE(SUM(d.breached), 0) AS breached_shipments,\n       ROUND(100.0 * SUM(d.breached)\n             / NULLIF(SUM(d.eligible), 0), 2) AS breach_rate_pct\nFROM (VALUES ('Company_Owned'), ('Third_Party_Partner')) AS o(fleet_ownership)\nLEFT JOIN analytics.sla_daily d\n       ON d.fleet_ownership = o.fleet_ownership\n      AND d.dispatch_date > $1::date - 7\n      AND d.dispatch_date <= $1::date\nGROUP BY o.fleet_ownership\nORDER BY o.fleet_ownership;",
+        "options": {
+          "queryReplacement": "2026-05-14"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.8,
+      "position": [
+        224,
+        0
+      ],
+      "id": "0cbb0752-2d74-4ca0-a19f-6dd7bbb4de9d",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "4C44JPUqcEb2JJBe",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "ea5a7fd4-2a6a-481e-9156-f8a792f6c64e",
+              "leftValue": "={{ Number($json.breach_rate_pct) }}",
+              "rightValue": 40,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "d41a6e43-8ac7-41bc-8978-b4183cc32d00",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@fleetpulse.com",
+        "toEmail": "alerts@fleetpulse.com",
+        "subject": "=FleetPulse SLA Breach Alert",
+        "emailFormat": "text",
+        "text": "=FleetPulse SLA Breach Alert\n\nA fleet ownership category has reached the 40% SLA breach threshold within the last 7 days.\n\nFleet Ownership: {{ $json.fleet_ownership }}\n\nTotal Shipments: {{ $json.eligible_shipments }}\n\nBreached Shipments: {{ $json.breached_shipments }}\n\nBreach Percentage: {{ $json.breach_rate_pct }}%\n\nPlease review the affected shipments and investigate the cause.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "3cf97481-2983-400d-89ea-90a4a4838420",
+      "name": "Send an Email",
+      "webhookId": "f28316e2-9a3b-4b41-bb4d-9cbcf729d376",
+      "credentials": {
+        "smtp": {
+          "id": "jkM4Z3IePrOjmk9O",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 19
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "155e5689-90d6-4ff6-87b2-6945163b5a1e",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send an Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "a9c8f91a-9d09-4d0d-9a01-b8dde12dc7c2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c7b2e9d7b12421a256435977083a5979f33423be019d5e2dfdff64e922ac6d9d"
+  },
+  "nodeGroups": [],
+  "id": "Unv8XpivqygQcrDO",
+  "tags": []
+}
