@@ -1,126 +1,313 @@
 # FleetPulse
 
-Operational intelligence for logistics SLA monitoring, fleet cost efficiency and pre-dispatch decision-making.
+**Operational intelligence for logistics SLA monitoring, cost efficiency and pre-dispatch decision-making.**
 
-Built by a five-person team for the **DaAI Build Lab 1.0** (Logistics track).
+Built by a five-person team for **DaAI Build Lab 1.0**, Logistics Track.
 
-> **Status (30 Nov 2026):** Milestone 2 – Data Landscape. All six sources loaded, eight staging tables built and validated, delay-driver EDA complete, service and cost EDA in progress. Live solution to follow (Milestone 4).
+---
+
+## Deliverables
+
+| Deliverable | Link |
+|---|---|
+| Walkthrough video (3 to 5 minutes) | **[Watch the walkthrough](REPLACE_WITH_VIDEO_LINK)** |
+| Data analysis (live dashboard) | **[Open FleetPulse Dashboard](https://fleetpulse-dashboard.streamlit.app/)** |
+| Predictive component (live risk check) | **[Open the dashboard](https://fleetpulse-dashboard.streamlit.app/)** and choose **Pre-dispatch Risk Check** in the sidebar |
+| Automation component (SLA breach alerts) | [Alert workflows](automation/) and [recorded demo](REPLACE_WITH_ALERT_DEMO_LINK) |
+| Decision log | [DECISION_LOG.md](DECISION_LOG.md) |
+| Source code | [GitHub repository](https://github.com/Funmisho/fleetpulse) |
 
 ---
 
 ## The business problem
 
-A B2B freight and last-mile network runs on SLAs of **24h (urban)** and **48h (inter-city)**. Over the past quarter:
+A B2B freight and last-mile delivery network operates with contractual SLA targets of **24 hours for urban deliveries** and **48 hours for inter-city deliveries**.
 
-- **SLA compliance fell from 91% to 74%**, triggering contractual penalty rebates
-- **Per-shipment fuel and fleet operating costs rose 19%**
-- Dispatch is allocated manually, with **no predictive visibility** into corridor bottlenecks, hub transfer delays or external disruptions
+The case study identified three operational challenges:
 
-**Our goal:** find the root causes of SLA breaches and cost overruns, then build a live tool that improves pre-dispatch decisions and fleet visibility.
+- SLA compliance fell from 91% to 74%, resulting in contractual penalty rebates.
+- Per-shipment fuel and fleet operating costs increased by 19%.
+- Dispatch allocation remained largely manual, with limited visibility into corridor bottlenecks, hub transfer delays and operational risks.
 
-We frame it as three connected problems: **service performance** (where and when SLAs break), **cost efficiency** (where fuel and fleet costs concentrate) and **operational decision-making** (what dispatch could know before a truck leaves).
+**Our goal:** identify the patterns behind SLA breaches and cost increases, then build a solution that improves operational visibility and supports better pre-dispatch decisions.
+
+We approached the problem through three connected areas:
+
+1. **Service performance:** Where and when are shipments breaching their SLAs?
+2. **Cost efficiency:** Where are freight and detention costs increasing?
+3. **Operational decision-making:** What historical information can help teams assess risk before dispatch, and how can breaches be flagged early?
 
 ---
 
-## Key findings so far
+## The solution
 
-*Preliminary, from initial EDA. Updated as analysis continues.*
+FleetPulse is a data platform and interactive dashboard built around a PostgreSQL analytical database.
 
-- **Fleet ownership is the strongest breach signal found so far.** Third-party partner vehicles breach SLA on **56.64%** of shipments, against **14.41%** for company-owned vehicles, and the gap holds in all 12 corridors. ([notebook](notebooks/03_eda_delay_drivers.ipynb))
-- **Overall SLA compliance across the dataset is 61.82%** (38.18% breached) over 1,949,860 eligible delivered shipments, measured against each shipment's contracted target (definition: [DL-09](DECISION_LOG.md#2-kpi--metric-definitions)). The reporting period behind the case study's 91% → 74% is still being confirmed.
-- **Our breach definition is validated:** the calculated breach flag disagrees with the source system's status on only 102 shipments (0.005%).
-- **Contracted SLA targets vary widely by corridor**: intra-city 5–8h, inter-city 14–48h, so the 24h/48h headline is not the whole story.
-- **Distance, vehicle class and individual carriers show weak links to breaches** compared with fleet ownership.
-- **Customs hold time shows no measurable link to breaches**: breach rates are flat (~42%) across all hold-duration bands.
-- **Damaged shipments** make up 2.51% of shipments and are reported separately from SLA performance.
-- - **Third-party freight prices rose 26% after April 2026, while company-owned costs stayed flat.** Average freight per third-party shipment went from **$174.62 to $219.46**, with the same rise in every corridor type and all six carriers, and in the same month third-party SLA compliance collapsed. ([cost findings](docs/cost/cost_findings.md))
-- **Detention surcharges follow lateness:** they are charged on every breached third-party shipment (about $55 each) and never on an on-time one, so they rose 5.3 times as the third-party breach rate went from 14% to 76%. All-in cost per third-party shipment rose **43.6%**, an estimated **$54M** extra between June and November 2026.
-- **The case study's 19% cost rise shows up as +14.4% (freight) to +24.6% (with detention) across the network, but not in fuel or maintenance.** Fuel price ($1.11 per litre), repair cost per event ($304) and downtime are flat, so the increase sits in third-party pricing and detention.
-- **All findings are exploratory** and show association, not cause.
+It transforms raw logistics data into structured analytical datasets and presents the results through a publicly accessible Streamlit application. Two further components support operational decisions: a pre-dispatch risk check and automated SLA breach alerts.
+
+### Live dashboard
+
+[**Open FleetPulse Dashboard →**](https://fleetpulse-dashboard.streamlit.app/)
+
+The dashboard has a home page with an executive summary and four views:
+
+| Page | What it covers |
+|---|---|
+| Service Performance | SLA compliance trends, fleet comparisons and corridor breach analysis |
+| Hub Performance | Time spent travelling to hubs, at hubs and from hubs to delivery |
+| Cost Performance | Freight costs, detention charges and cost comparisons across periods |
+| Pre-dispatch Risk Check | Estimated SLA breach risk for a chosen corridor and fleet ownership |
+
+### Pre-dispatch risk check (predictive component)
+
+On the **Pre-dispatch Risk Check** page, a dispatcher picks a corridor and fleet ownership and sees the estimated SLA breach risk, how it ranks among all 24 combinations, and how far it sits from the network average.
+
+- **Method:** a rolling 60-day historical breach rate by corridor and fleet ownership.
+- **Validation:** tested on a chronological hold-out of 16,384 shipments. It was compared with a logistic regression challenger and performed better (ROC AUC 0.9240 against 0.9227; Brier score 0.1100 against 0.1117), so the simpler method was kept. See DL-34.
+- **Publication:** scores are stored in `analytics.sla_risk_scores` (DL-35).
+- **Limits:** the published scores are a fixed snapshot as of 19 November 2026 and are not refreshed automatically. They are estimates from historical patterns, not guarantees for an individual shipment. Risk categories such as high or low have not been defined or validated with dispatch leadership, so none are shown.
+
+### SLA breach alerts (automation component)
+
+Two n8n workflows monitor SLA breach rates and send email alerts when a threshold is reached:
+
+- **Corridor alert:** daily check of breach rate by corridor, alerting above 40%.
+- **Seven-day ownership alert:** breach rate by fleet ownership over seven days, alerting at or above 40%.
+
+The workflows are rule-based automation (SQL query, threshold check, email). They do not use machine learning or a language model. The 40% threshold is a proof-of-concept setting. They were developed and run on a local n8n installation, so a recorded demo is provided instead of a hosted instance. Setup details are in [automation/README.md](automation/README.md).
+
+---
+
+## Key findings
+
+The analysis covers shipments dispatched between November 2025 and November 2026. November 2026 is a partial month.
+
+### 1. Service performance
+
+- Overall SLA compliance was approximately **61.82%** across 1,949,860 eligible shipments.
+- The decline is a step change, not a gradual slide. Monthly compliance held at about 85.5% until April 2026, then fell sharply from May.
+- Third-party SLA compliance fell from approximately 85.5% before May 2026 to approximately 24.5% afterwards.
+- Company-owned fleet compliance stayed broadly stable at approximately 85%.
+- Eleven of twelve third-party corridors experienced substantial increases in breach rates after May 2026.
+
+### 2. Hub performance
+
+- Third-party hub dwell increased by approximately **6.3 hours** across all seven origin hubs.
+- Daily dwell data shows the first sustained increase around 11 May 2026.
+- Time from dispatch to hub remained broadly unchanged.
+- Time spent at the hub and travelling from the hub to delivery both increased.
+
+The deterioration was not confined to a single origin hub or corridor type.
+
+### 3. Cost performance
+
+- Third-party shipment-ledger freight cost increased from **$174.62 to $219.46 per shipment**, approximately 25.7%. Company-owned freight cost stayed flat.
+- Partner invoice detention charges increased from **$7.84 to $41.60 per invoiced shipment**.
+- Within the invoiced sample, detention was charged on late third-party shipments and not on on-time ones, so it rose in line with the breach rate.
+- Combined freight and detention increased from **$181.35 to $260.34 per invoiced shipment**, approximately 43.6%.
+- Fuel prices and maintenance cost indicators remained broadly stable.
+- **Relation to the case study's 19% figure:** across the whole network, per-shipment cost rose by about 14.4% (freight only) to about 24.6% (freight plus detention), which brackets the 19% reported in the brief.
+
+Partner invoices cover approximately 16% of third-party shipments. Invoice-based averages therefore represent an observed sample, not the entire third-party fleet. Who the detention is billed to and what triggers it are unconfirmed. Full findings and reproducing queries are in [docs/cost/](docs/cost/).
+
+### 4. Historical risk assessment
+
+See the pre-dispatch risk check above. Highest and lowest scoring corridor and fleet combinations can be explored on the dashboard.
+
+**Interpretation:** these findings identify when and where performance changed. They establish observed associations, not definitive causes.
 
 ---
 
 ## Architecture
 
+```text
+             Source Data
+                 |
+                 v
+          Python Ingestion
+                 |
+                 v
+       Azure Database for
+        PostgreSQL Flexible
+              Server
+                 |
+          +------+------+
+          |      |      |
+          v      v      v
+         raw  staging analytics
+                         |
+              +----------+----------+
+              |                     |
+              v                     v
+        Streamlit App          n8n alerts
+              |                     |
+              v                     v
+     FleetPulse Dashboard     Email notifications
 ```
- Source files                 Azure PostgreSQL (Flexible Server)                   Consumers
- ─────────────                ──────────────────────────────────────               ─────────
- SQLite ledger    ┐
- SQLite maint.    │           ┌───────┐    ┌──────────┐    ┌───────────┐       ┌─ Notebooks (EDA, ML)
- Partner invoices ├─ Python ─▶│  raw  │──▶ │ staging  │──▶ │ analytics │ ──────┼─ Live dashboard  (M4)
- Fuel card logs   │  (COPY)   └───────┘    └──────────┘    └───────────┘       └─ n8n SLA alerts
- Customs logs     │           as received  typed, cleaned,  modelled for
- GPS events JSONL ┘           all TEXT     deduplicated     analysis & app
-```
 
-- **raw:** data exactly as received, never edited by hand
-- **staging:** typed, cleaned, deduplicated and reconciled (one canonical vehicle ID, SLA metrics, fixed-rate currency conversion)
-- **analytics:** modelled tables for analysis, ML and the dashboard
-- **Access:** role-based: read-only for analysts, write for data engineers, and a dashboard login that can only read `analytics`
+### Data architecture
 
-Every design choice and its trade-offs is recorded in **[DECISION_LOG.md](DECISION_LOG.md)**.
+- **Raw:** source data loaded into PostgreSQL with source-level lineage.
+- **Staging:** typed, cleaned, deduplicated and reconciled datasets, including canonical vehicle identifiers and SLA metrics.
+- **Analytics:** aggregated and modelled datasets for dashboard reporting, risk scores and alerts.
 
----
+### Technology stack
 
-## Live demo
+| Area | Technology |
+|---|---|
+| Programming | Python |
+| Data manipulation | Pandas |
+| Database | Azure Database for PostgreSQL Flexible Server |
+| Database access | SQLAlchemy, psycopg |
+| Data transformation | PostgreSQL SQL |
+| Risk analysis | scikit-learn (challenger model evaluation) |
+| Dashboard | Streamlit |
+| Visualisation | Altair |
+| Alert automation | n8n, SMTP email |
+| Deployment | Streamlit Community Cloud |
+| Version control | Git and GitHub |
 
-*Coming in Milestone 4.*
+### Deployment and access
+
+The public Streamlit application connects directly to Azure Database for PostgreSQL.
+
+Database access is separated by role:
+
+- `fleet_writer`: responsible for database transformations and writes.
+- `fleet_dashboard`: read-only access required by the dashboard.
+
+The dashboard uses database credentials stored in Streamlit Secrets, not credentials committed to the repository.
 
 ---
 
 ## Repository structure
 
-```
+```text
 fleetpulse/
-├── src/            # database connection + raw loading scripts
-├── sql/            # staging build scripts            =
-├── notebooks/      # profiling and EDA
-├── automation/     # n8n workflows (SLA breach alerts)
-├── app/            # live solution (Milestone 4)
-├── docs/           # case study, dataset notes, external data sources
-├── tests/
+├── app/
+│   ├── Home.py
+│   ├── database.py
+│   ├── queries.py
+│   └── pages/
+│       ├── 1_SLA_Compliance.py
+│       ├── 2_Hubs.py
+│       ├── 3_Cost_Performance.py
+│       └── 4_Risk_Scores.py
+│
+├── automation/        # n8n SLA breach alert workflows
+├── src/
+│   ├── external/
+│   └── sql/
+│       ├── staging/
+│       └── analytics/
+│
+├── notebooks/
+├── docs/
 ├── DECISION_LOG.md
-└── requirements.txt
+├── requirements.txt
+└── README.md
 ```
 
 ---
 
-## Setup
+## Running locally
 
-1. Create and activate a virtual environment: `python3 -m venv .venv`
-2. Install dependencies: `pip install -r requirements.txt`
-3. Copy `.env.example` to `.env` and fill in your own database login (never commit `.env`)
-4. Put the source files in `data/raw/` (see [docs/DATASET.md](docs/DATASET.md))
-5. Test your connection: `python src/check_connection.py`
+### Prerequisites
 
-## Loading raw data
+- Python 3.12 or a compatible version.
+- PostgreSQL database with the FleetPulse schemas and tables.
+- Access to the required source datasets for full pipeline reproduction.
 
-```bash
-python src/load_sqlite.py   # raw.shipment_waybill_ledger, raw.fleet_maintenance_audit
-python src/load_csv.py      # raw.third_party_partner_invoices, raw.fuel_card_dispense_logs, raw.border_customs_clearance
-python src/load_jsonl.py    # raw.gps_telemetry_events
-```
-
-All loads are atomic: data goes into a temporary table and replaces the live one only when the full load succeeds.
-
-## Building staging
-
-
+### 1. Clone the repository
 
 ```bash
-# Run with the fleet_writer role so tables are owned by the group
-psql "$DATABASE_URL" -f sql/staging_shipments.sql
-...
+git clone https://github.com/Funmisho/fleetpulse.git
+cd fleetpulse
 ```
+
+### 2. Create a virtual environment
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+On Windows:
+
+```bash
+.venv\Scripts\activate
+```
+
+### 3. Install dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### 4. Configure database credentials
+
+Copy `.env.example` to `.env` and provide your database connection details:
+
+```env
+PGHOST=your-postgres-host
+PGPORT=5432
+PGDATABASE=fleetpulse
+PGUSER=your-database-user
+PGPASSWORD=your-password
+PGSSLMODE=require
+DATA_DIR=data/raw
+```
+
+Never commit `.env` or expose database credentials.
+
+### 5. Launch the dashboard
+
+```bash
+python -m streamlit run app/Home.py
+```
+
+The application will be available at the local Streamlit address displayed in your terminal.
+
+For full data pipeline reproduction, refer to the ingestion scripts, SQL transformations and documentation under `src/` and `docs/`.
+
+---
+
+## Methodology and decisions
+
+Important analytical and engineering decisions are documented in [DECISION_LOG.md](DECISION_LOG.md).
+
+Some important considerations:
+
+- SLA compliance excludes damaged exceptions from the eligible shipment denominator.
+- SLA breaches are calculated against each shipment's contracted target.
+- May 2026 is treated as a transition month in the main before-and-after service and cost comparisons.
+- Hub analysis compares the period before May with the period from May, including May in its later period.
+- Fixed exchange rates are used for operational cost comparisons.
+- Partner invoices are attributed to shipment dispatch month because invoice dates are unavailable.
+- Invoice-based cost findings represent approximately 16% of third-party shipments.
+- November 2026 is a partial month.
+
+---
+
+## Limitations
+
+- The analysis describes observed patterns and associations. It does not establish why partner shipments slowed at and after the hubs from May 2026.
+- Detention and all-in cost figures rely on the invoiced sample (about 16% of third-party shipments).
+- Risk scores are a fixed historical snapshot with no automated refresh, and operational risk thresholds are not yet defined.
+- The alert workflows run on a local n8n installation and need a hosted instance for continuous operation.
 
 ---
 
 ## Team
 
 | Role | GitHub |
-| --- | --- |
+|---|---|
 | Team Lead & Data Engineer | [@Funmisho](https://github.com/Funmisho) |
 | Data Engineer / Analyst | [@babatunde-cp](https://github.com/babatunde-cp) |
 | Data Analyst | [@Cambiado02](https://github.com/Cambiado02) |
 | Data Scientist | [@jazbar9](https://github.com/jazbar9) |
 | AI Automation Specialist | [@benfyne](https://github.com/benfyne) |
+
+---
+
+**Built for DaAI Build Lab 1.0.**
