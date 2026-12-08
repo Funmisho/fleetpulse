@@ -2,7 +2,7 @@
 
 **Operational intelligence for logistics SLA monitoring, cost efficiency and pre-dispatch decision-making.**
 
-Built by a five-person team for **DaAI Build Lab 1.0**, Logistics Track.
+Built by a four-person team for **DaAI Build Lab 1.0**, Logistics Track.
 
 ---
 
@@ -10,10 +10,9 @@ Built by a five-person team for **DaAI Build Lab 1.0**, Logistics Track.
 
 | Deliverable | Link |
 |---|---|
-| Walkthrough video (3 to 5 minutes) | **[Watch the walkthrough](REPLACE_WITH_VIDEO_LINK)** |
+| Walkthrough video | **[Watch the walkthrough](https://www.youtube.com/watch?v=0gMYiA8kkYg)** |
 | Data analysis (live dashboard) | **[Open FleetPulse Dashboard](https://fleetpulse-dashboard.streamlit.app/)** |
 | Predictive component (live risk check) | **[Open the dashboard](https://fleetpulse-dashboard.streamlit.app/)** and choose **Pre-dispatch Risk Check** in the sidebar |
-| Automation component (SLA breach alerts) | [Alert workflows](automation/) and [recorded demo](REPLACE_WITH_ALERT_DEMO_LINK) |
 | Decision log | [DECISION_LOG.md](DECISION_LOG.md) |
 | Source code | [GitHub repository](https://github.com/Funmisho/fleetpulse) |
 
@@ -63,8 +62,8 @@ The dashboard has a home page with an executive summary and four views:
 On the **Pre-dispatch Risk Check** page, a dispatcher picks a corridor and fleet ownership and sees the estimated SLA breach risk, how it ranks among all 24 combinations, and how far it sits from the network average.
 
 - **Method:** a rolling 60-day historical breach rate by corridor and fleet ownership.
-- **Validation:** tested on a chronological hold-out of 16,384 shipments. It was compared with a logistic regression challenger and performed better (ROC AUC 0.9240 against 0.9227; Brier score 0.1100 against 0.1117), so the simpler method was kept. See DL-34.
-- **Publication:** scores are stored in `analytics.sla_risk_scores` (DL-35).
+- **Validation:** tested on a chronological hold-out of 16,384 shipments. It was compared with a logistic regression challenger and performed better (ROC AUC 0.9240 against 0.9227; Brier score 0.1100 against 0.1117), so the simpler method was kept.
+- **Publication:** scores are stored in `analytics.sla_risk_scores`.
 - **Limits:** the published scores are a fixed snapshot as of 19 November 2026 and are not refreshed automatically. They are estimates from historical patterns, not guarantees for an individual shipment. Risk categories such as high or low have not been defined or validated with dispatch leadership, so none are shown.
 
 ### SLA breach alerts (automation component)
@@ -174,6 +173,7 @@ The public Streamlit application connects directly to Azure Database for Postgre
 Database access is separated by role:
 
 - `fleet_writer`: responsible for database transformations and writes.
+- `fleet_reader`: read-only access required for EDA.
 - `fleet_dashboard`: read-only access required by the dashboard.
 
 The dashboard uses database credentials stored in Streamlit Secrets, not credentials committed to the repository.
@@ -304,8 +304,7 @@ Some important considerations:
 |---|---|
 | Team Lead & Data Engineer | [@Funmisho](https://github.com/Funmisho) |
 | Data Engineer / Analyst | [@babatunde-cp](https://github.com/babatunde-cp) |
-| Data Analyst | [@Cambiado02](https://github.com/Cambiado02) |
-| Data Scientist | [@jazbar9](https://github.com/jazbar9) |
+| Data Scientist / Analyst| [@jazbar9](https://github.com/jazbar9) |
 | AI Automation Specialist | [@benfyne](https://github.com/benfyne) |
 
 ---
