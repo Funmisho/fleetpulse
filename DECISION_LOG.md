@@ -101,8 +101,6 @@
 | 2026-12-04 | **DL-34** Select the rolling historical baseline over the logistic regression challenger following chronological evaluation on November 1–15, 2026. | Logistic regression using pre-dispatch features and the rolling historical risk score | The baseline achieved ROC AUC 0.9240 and Brier score 0.1100, outperforming the challenger across all four evaluation metrics. Mean absolute group-level calibration gap was 0.87 pp versus 3.15 pp. Lower complexity and maintenance requirements support operational adoption. | @jazbar9 |
 | 2026-12-04 | **DL-35** Publish the selected risk scores in `analytics.sla_risk_scores` at scoring date, corridor and fleet ownership grain, using a reproducible SQL implementation. | Python-generated exports; deploying the logistic regression pipeline | Provides 24 validated risk scores as of November 19, 2026. Python and SQL results reconcile across all groups. Table ownership and dashboard SELECT access follow DL-32. The current implementation creates a fixed historical snapshot rather than an automated refresh. | @jazbar9 |
 
-
-
 ---
 
 ## 4. Known Limitations & Next Steps
@@ -140,5 +138,4 @@
 * **Group-level risk estimates:** The selected baseline does not capture individual shipment variability or unforeseen operational disruptions.
 * **Historical risk snapshot:** The published risk scores represent November 19, 2026, with no recorded dispatches after November 15. An automated refresh process has not yet been implemented (DL-35).
 * **Operational risk thresholds:** Actionable risk categories and intervention thresholds require definition and validation with dispatch leadership.
-
 
