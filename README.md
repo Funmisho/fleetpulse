@@ -87,7 +87,7 @@ The analysis covers shipments dispatched between November 2025 and November 2026
 - The decline is a step change, not a gradual slide. Monthly compliance held at about 85.5% until April 2026, then fell sharply from May.
 - Third-party SLA compliance fell from approximately 85.5% before May 2026 to approximately 24.5% afterwards.
 - Company-owned fleet compliance stayed broadly stable at approximately 85%.
-- Eleven of twelve third-party corridors experienced substantial increases in breach rates after May 2026.
+- Eleven of twelve third-party corridors experienced substantial increases in breach rates after May 2026. COR-LAG-KAN was the exception, with a post-May third-party SLA breach rate of approximately 6%. The underlying reason for its different performance remains unknown and would require further operational investigation.
 
 ### 2. Hub performance
 
